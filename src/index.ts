@@ -10,9 +10,13 @@
  */
 
 import type { UniInitOptions } from '@dcloudio/uni-automator'
+import type { ParseError } from 'jsonc-parser'
 import type { Environment } from 'vitest/environments'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { Automator, initUni } from '@dcloudio/uni-automator'
+import { parse } from 'jsonc-parser'
 
 interface Global {
   program: {
@@ -21,7 +25,69 @@ interface Global {
   uni: unknown
 }
 
+interface UniAppXManifest {
+  'uni-app-x'?: {
+    vapor?: boolean
+  }
+}
+
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+function resolveInputDir(projectPath?: string): string {
+  const root = resolve(projectPath || process.env.UNI_INPUT_DIR || process.cwd())
+  const nestedInputDir = join(root, 'src')
+  // Match the input directory rule in @dcloudio/uni-automator.
+  if (
+    existsSync(join(nestedInputDir, 'manifest.json'))
+    && existsSync(join(nestedInputDir, 'pages.json'))
+  ) {
+    return nestedInputDir
+  }
+  return root
+}
+
+function readManifest(inputDir: string): UniAppXManifest {
+  const manifestPath = join(inputDir, 'manifest.json')
+  if (!existsSync(manifestPath)) {
+    return {}
+  }
+  const errors: ParseError[] = []
+  const parsed: unknown = parse(readFileSync(manifestPath, 'utf8'), errors)
+  if (errors.length > 0) {
+    console.warn(`Cannot parse manifest at ${manifestPath}. Skip uni-app x detection.`)
+    return {}
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return {}
+  }
+  return parsed as UniAppXManifest
+}
+
+function configureUniAppX(options?: UniInitOptions): void {
+  if (process.env.UNI_APP_X === 'false') {
+    return
+  }
+
+  const inputDir = resolveInputDir(options?.projectPath)
+  const manifest = readManifest(inputDir)
+  const hasVaporFile = existsSync(join(inputDir, '.vapor'))
+  const isUniAppX = process.env.UNI_APP_X === 'true' || 'uni-app-x' in manifest || hasVaporFile
+  if (!isUniAppX) {
+    return
+  }
+
+  process.env.UNI_APP_X = 'true'
+
+  const vaporDisabled = process.env.UNI_APP_X_VAPOR === 'false' || process.env.UNI_APP_X_DOM2 === 'false'
+  const vaporEnabled = process.env.UNI_APP_X_VAPOR === 'true'
+    || process.env.UNI_APP_X_DOM2 === 'true'
+    || manifest['uni-app-x']?.vapor === true
+    || hasVaporFile
+  if (vaporEnabled && !vaporDisabled) {
+    process.env.UNI_APP_X_VAPOR = 'true'
+    process.env.UNI_APP_X_DOM2 = 'true'
+  }
+}
 
 class UniAppEnvironment implements Environment {
   name = 'uni-app'
@@ -41,11 +107,20 @@ class UniAppEnvironment implements Environment {
     else {
       try {
         const platform = uniappOptions?.platform || process.env.UNI_PLATFORM
-        const automator = new Automator()
-        const program = await automator.launch({
+        configureUniAppX(uniappOptions)
+        const launchOptions: UniInitOptions = {
           ...uniappOptions,
           platform,
-        })
+        }
+        if (
+          (platform === 'app' || platform === 'app-plus' || platform === 'app-harmony')
+          && !launchOptions.app
+          && !launchOptions['app-plus']
+        ) {
+          launchOptions.app = {}
+        }
+        const automator = new Automator()
+        const program = await automator.launch(launchOptions)
 
         if (uniappOptions?.devtools?.remote) {
           await program.remote(true)

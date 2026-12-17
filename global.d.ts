@@ -2,26 +2,82 @@ import 'vitest/node'
 
 type RecordUnknown = Record<string, unknown>
 
+type UniAppXPlatformOptions = RecordUnknown & {
+  /**
+   * uni-app x options
+   */
+  'uni-app-x'?: RecordUnknown
+}
+
 declare module 'vitest/node' {
   interface EnvironmentOptions {
     /**
-     * uniapp 测试环境选项，详情请参考[uni-app 自动化测试](https://uniapp.dcloud.net.cn/worktile/auto/quick-start.html#jestconfigjs)
+     * uni-app test environment options. Refer to the [uni-app automation test documentation](https://uniapp.dcloud.net.cn/worktile/auto/quick-start.html#jestconfigjs).
      */
     uniapp?: Partial<RecordUnknown & {
       /**
-       * H5 测试选项
+       * Start the uni-app compiler before the test.
+       */
+      'compile'?: boolean
+      /**
+       * Set the project root or the input directory.
+       */
+      'projectPath'?: string
+      /**
+       * Select the target platform.
+       */
+      'platform'?: string
+      /**
+       * Set the automator port.
+       */
+      'port'?: number
+      /**
+       * Set the automator host.
+       */
+      'host'?: string
+      /**
+       * Set the launch timeout in milliseconds.
+       */
+      'timeout'?: number
+      /**
+       * Turn off compiler output.
+       */
+      'silent'?: boolean
+      /**
+       * Set the uni-app CLI path.
+       */
+      'cliPath'?: string
+      /**
+       * Set the devtools options.
+       */
+      'devtools'?: RecordUnknown & {
+        /**
+         * Enable remote debugging.
+         */
+        remote?: boolean
+      }
+      /**
+       * H5 test options
        */
       'h5': RecordUnknown
       /**
-       * app-plus 测试选项, 需要安装 HBuilderX
+       * App test options. Use the `app` platform for uni-app x.
        */
-      'app-plus': RecordUnknown
+      'app': UniAppXPlatformOptions
       /**
-       * 微信小程序测试选项
+       * app-plus test options. HBuilderX is required.
+       */
+      'app-plus': UniAppXPlatformOptions
+      /**
+       * WeChat mini program test options
        */
       'mp-weixin': RecordUnknown
       /**
-       * 百度小程序测试选项
+       * Alipay mini program test options
+       */
+      'mp-alipay': RecordUnknown
+      /**
+       * Baidu mini program test options
        */
       'mp-baidu': RecordUnknown
     }>
@@ -199,9 +255,10 @@ declare global {
      * @example
      * ```ts
      * const data = await page.data()
+     * const title = await page.data('title')
      * ```
      */
-    data: () => Promise<unknown>
+    data: (path?: string) => Promise<unknown>
     /**
      * 设置页面数据
      * @example
